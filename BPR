@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>BPR Solutions — Workforce Portal</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0B1120;font-family:'Inter',system-ui,sans-serif;color:#E8F0FE}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:#0B1120}
+::-webkit-scrollbar-thumb{background:#1E3A5F;border-radius:3px}
+select option{background:#111827;color:#E8F0FE}
+input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.5)}
+@keyframes fadein{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+.toast{animation:fadein .25s ease}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useCallback,useRef} = React;
+
+const SC={bg:"#0B1120",surface:"#111827",card:"#1A2332",border:"#1E3A5F",borderLight:"#263A52",text:"#E8F0FE",muted:"#64748B",accent:"#38BDF8",accentDark:"#0EA5E9",green:"#10B981",red:"#EF4444",yellow:"#F59E0B",purple:"#8B5CF6",orange:"#F97316",pink:"#EC4899"};
+const STC={"Not Started":"#6B7280","In Progress":"#3B82F6","Completed":"#10B981","On Hold":"#F59E0B"};
+const PC={High:"#EF4444",Medium:"#F97316",Low:"#22C55E"};
+const DEPTS=["Engineering","GIS","OSP","Permits","PLA","BIM","LiDAR","As-Builts","Management","Admin"];
+const SEED=[
+  {id:"EMP001",name:"Jaswanth Kumar",email:"jaswanth@bprsolutions.in",mobile:"9876543210",department:"Engineering",role:"manager",password:"admin123",doj:"2023-01-01",designation:"Co-Founder & OSP Lead",address:"Visakhapatnam, AP",emergency:"9876540000"},
+  {id:"EMP002",name:"Priya Sharma",email:"priya@bprsolutions.in",mobile:"9876543211",department:"GIS",role:"employee",password:"priya123",doj:"2023-03-15",designation:"GIS Engineer",address:"Hyderabad, TS",emergency:"9876540001"},
+  {id:"EMP003",name:"Ravi Teja",email:"ravi@bprsolutions.in",mobile:"9876543212",department:"OSP",role:"employee",password:"ravi123",doj:"2023-04-01",designation:"OSP Designer",address:"Vijayawada, AP",emergency:"9876540002"},
+  {id:"EMP004",name:"Anitha Reddy",email:"anitha@bprsolutions.in",mobile:"9876543213",department:"Permits",role:"employee",password:"anitha123",doj:"2024-01-10",designation:"Permits Engineer",address:"Guntur, AP",emergency:"9876540003"},
+  {id:"EMP005",name:"Kiran Babu",email:"kiran@bprsolutions.in",mobile:"9876543214",department:"PLA",role:"employee",password:"kiran123",doj:"2024-02-20",designation:"PLA Analyst",address:"Tirupati, AP",emergency:"9876540004"},
+  {id:"EMP006",name:"Sneha Varma",email:"sneha@bprsolutions.in",mobile:"9876543215",department:"BIM",role:"employee",password:"sneha123",doj:"2024-06-01",designation:"BIM Modeler",address:"Nellore, AP",emergency:"9876540005"},
+];
+
+const toDay=()=>new Date().toISOString().split("T")[0];
+const nowT=()=>new Date().toTimeString().slice(0,8);
+const hrs=(ci,co)=>{if(!ci||!co)return 0;const d=(new Date("1970-01-01T"+co)-new Date("1970-01-01T"+ci))/3600000;return Math.max(0,parseFloat(d.toFixed(2)));};
+const ini=n=>n.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase();
+const avc=id=>{const c=["#3B82F6","#10B981","#F59E0B","#8B5CF6","#EF4444","#EC4899","#06B6D4","#F97316"];return c[parseInt(id.replace(/\D/g,""),10)%c.length];};
+const lg=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch{return d;}};
+const ls=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const greet=()=>{const h=new Date().getHours();return h<12?"morning":h<17?"afternoon":"evening";};
+const INP={width:"100%",padding:"10px 12px",background:SC.bg,border:"1px solid "+SC.border,borderRadius:8,color:SC.text,fontSize:13,outline:"none",boxSizing:"border-box"};
+const TD={padding:"10px 14px",fontSize:13,color:"#C8D8E8",verticalAlign:"middle"};
+
+function Av({name,id,size=40,fs}){
+  return <div style={{width:size,height:size,borderRadius:"50%",background:avc(id),display:"flex",alignItems:"center",justifyContent:"center",fontSize:fs||size*.38,fontWeight:700,color:"#fff",flexShrink:0}}>{ini(name)}</div>;
+}
+function Chip({text,color,style:s}){return <span style={{display:"inline-flex",alignItems:"center",padding:"3px 9px",borderRadius:999,background:color+"22",color,fontSize:11,fontWeight:600,...s}}>{text}</span>;}
+function Btn({label,onClick,bg,fg,sm,disabled}){
+  return <button onClick={onClick} disabled={disabled} style={{padding:sm?"7px 12px":"11px 20px",background:disabled?"#1A2332":bg,border:"none",borderRadius:7,color:disabled?SC.muted:fg,fontWeight:700,cursor:disabled?"not-allowed":"pointer",fontSize:sm?11:13,whiteSpace:"nowrap",opacity:disabled?.6:1}}>{label}</button>;
+}
+function SH({title,sub}){return <div style={{marginBottom:24}}><h2 style={{fontSize:21,fontWeight:800,color:SC.text,margin:0}}>{title}</h2>{sub&&<p style={{color:SC.muted,marginTop:4,fontSize:13,marginBottom:0}}>{sub}</p>}</div>;}
+function Lbl({children}){return <div style={{fontSize:11,color:SC.muted,letterSpacing:.8,fontWeight:600,marginBottom:12,textTransform:"uppercase"}}>{children}</div>;}
+function Empty({msg}){return <div style={{background:SC.card,border:"1px solid "+SC.border,borderRadius:12,padding:28,textAlign:"center",color:SC.muted,fontSize:14}}>{msg}</div>;}
+function FF({label,children,span}){return <div style={{gridColumn:span===2?"1 / -1":"auto",marginBottom:2}}><label style={{fontSize:12,color:"#94A3B8",display:"block",marginBottom:5,fontWeight:500}}>{label}</label>{children}</div>;}
+function Mod({title,onClose,children,wide}){
+  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.82)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
+    <div style={{background:SC.card,border:"1px solid "+SC.border,borderRadius:16,padding:28,width:wide?700:460,maxWidth:"95vw",maxHeight:"90vh",overflowY:"auto"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
+        <div style={{fontSize:17,fontWeight:700,color:SC.text}}>{title}</div>
+        <button onClick={onClose} style={{background:"none",border:"none",color:SC.muted,cursor:"pointer",fontSize:22,lineHeight:1}}>✕</button>
+      </div>
+      {children}
+    </div>
+  </div>;
+}
+
+function CheckBar({rec,checkIn,checkOut}){
+  return <div style={{background:SC.card,border:"1px solid "+SC.border,borderRadius:12,padding:20,display:"flex",gap:16,alignItems:"center",flexWrap:"wrap"}}>
+    <div style={{flex:1,minWidth:180}}>
+      <div style={{fontSize:11,color:SC.muted,letterSpacing:.8,marginBottom:4}}>TODAY'S STATUS</div>
+      <div style={{fontSize:20,fontWeight:700,color:rec?.checkIn?(rec.checkOut?SC.accent:SC.green):SC.red}}>
+        {rec?.checkIn?(rec.checkOut?"✓ Checked Out":"● Working"):"Not Checked In"}
+      </div>
+      {rec?.checkIn&&<div style={{fontSize:12,color:"#94A3B8",marginTop:3}}>In: {rec.checkIn}{rec.late&&<span style={{color:SC.yellow}}> · ⚠ Late</span>}</div>}
+      {rec?.checkOut&&<div style={{fontSize:12,color:"#94A3B8"}}>Out: {rec.checkOut} · <span style={{color:SC.accent}}>{rec.hours}h worked</span></div>}
+    </div>
+    <div style={{display:"flex",gap:12}}>
+      <button onClick={checkIn} disabled={!!rec?.checkIn} style={{padding:"11px 26px",background:!rec?.checkIn?SC.green:"#1A2840",border:"none",borderRadius:8,color:"#fff",fontWeight:700,cursor:!rec?.checkIn?"pointer":"not-allowed",fontSize:14,opacity:rec?.checkIn?.5:1}}>Check In</button>
+      <button onClick={checkOut} disabled={!rec?.checkIn||!!rec?.checkOut} style={{padding:"11px 26px",background:(rec?.checkIn&&!rec.checkOut)?SC.red:"#1A2840",border:"none",borderRadius:8,color:"#fff",fontWeight:700,cursor:(rec?.checkIn&&!rec.checkOut)?"pointer":"not-allowed",fontSize:14,opacity:(!rec?.checkIn||rec?.checkOut)?.5:1}}>Check Out</button>
+    </div>
+  </div>;
+}
+
+function TCard({task,employees,isManager,deleteTask,updateStatus,compact}){
+  const emp=employees.find(e=>e.id===task.assignTo);
+  const od=task.deadline<toDay()&&task.status!=="Completed";
+  return <div style={{background:compact?SC.surface:SC.card,border:"1px solid "+(od?"#7F1D1D":SC.border),borderRadius:10,padding:compact?12:18}}>
+    <div style={{display:"flex",justifyContent:"space-between",marginBottom:5}}>
+      <span style={{fontSize:10,fontWeight:700,color:PC[task.priority],letterSpacing:.8,textTransform:"uppercase"}}>{task.priority}</span>
+      <span style={{fontSize:10,padding:"2px 7px",borderRadius:999,background:STC[task.status]+"33",color:STC[task.status],fontWeight:600}}>{task.status}</span>
+    </div>
+    <div style={{fontSize:11,color:SC.muted}}>{task.project}</div>
+    <div style={{fontSize:compact?13:15,fontWeight:700,color:SC.text,margin:"4px 0 8px",lineHeight:1.3}}>{task.task}</div>
+    {!compact&&<>
+      <div style={{fontSize:11,color:"#94A3B8",marginBottom:2}}>👤 {emp?.name} · {emp?.department}</div>
+      <div style={{fontSize:11,color:od?SC.red:"#94A3B8",marginBottom:2}}>📅 {task.deadline}{od?" ⚠ Overdue":""}</div>
+      <div style={{fontSize:11,color:"#94A3B8",marginBottom:task.notes?8:0}}>🏢 By {task.assignedBy}</div>
+      {task.notes&&<div style={{fontSize:11,color:SC.muted,background:SC.borderLight,borderRadius:6,padding:"5px 9px",marginBottom:6}}>{task.notes}</div>}
+    </>}
+    {compact&&<div style={{fontSize:11,color:"#94A3B8",marginBottom:6}}>👤 {emp?.name} · {task.deadline}{od?" ⚠":""}</div>}
+    <div style={{display:"flex",gap:4,flexWrap:"wrap",marginTop:6}}>
+      {["Not Started","In Progress","Completed","On Hold"].map(s=>(
+        <button key={s} onClick={()=>updateStatus(task.id,s)} style={{padding:compact?"4px 7px":"5px 9px",border:"none",borderRadius:5,cursor:"pointer",fontSize:10,fontWeight:task.status===s?700:400,background:task.status===s?STC[s]:SC.borderLight,color:task.status===s?"#fff":SC.muted}}>{s}</button>
+      ))}
+      {isManager&&deleteTask&&<button onClick={()=>deleteTask(task.id)} style={{padding:"4px 8px",border:"none",borderRadius:5,cursor:"pointer",fontSize:10,background:SC.red+"22",color:SC.red}}>Del</button>}
+    </div>
+  </div>;
+}
+
+function TaskBoard({tasks,employees,isManager,deleteTask,updateStatus}){
+  return <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(250px,1fr))",gap:14}}>
+    {["Not Started","In Progress","Completed","On Hold"].map(col=>(
+      <div key={col} style={{background:SC.card,border:"1px solid "+STC[col]+"33",borderRadius:14,overflow:"hidden"}}>
+        <div style={{padding:"11px 16px",borderBottom:"1px solid "+STC[col]+"44",display:"flex",justifyContent:"space-between"}}>
+          <span style={{fontWeight:700,color:STC[col],fontSize:13}}>{col}</span>
+          <span style={{background:STC[col]+"33",color:STC[col],fontSize:11,padding:"2px 8px",borderRadius:999,fontWeight:700}}>{tasks.filter(t=>t.status===col).length}</span>
+        </div>
+        <div style={{padding:10,display:"flex",flexDirection:"column",gap:8,maxHeight:500,overflowY:"auto"}}>
+          {tasks.filter(t=>t.status===col).map(t=><TCard key={t.id} task={t} employees={employees} isManager={isManager} deleteTask={deleteTask} updateStatus={updateStatus} compact/>)}
+          {tasks.filter(t=>t.status===col).length===0&&<div style={{color:SC.muted,fontSize:12,padding:8,textAlign:"center"}}>Empty</div>}
+        </div>
+      </div>
+    ))}
+  </div>;
+}
+
+function AttTable({rows,employees,tasks,compact}){
+  if(!rows||rows.length===0)return <Empty msg="No attendance records yet."/>;
+  return <div style={{background:SC.card,borderRadius:12,border:"1px solid "+SC.border,overflow:"auto"}}>
+    <table style={{width:"100%",borderCollapse:"collapse",minWidth:600}}>
+      <thead>
+        <tr style={{background:"#0A1422"}}>
+          {["Date","Employee","Dept","Check In","Check Out","Hours","Attendance",...(!compact?["Linked Tasks"]:[""])].filter(Boolean).map(h=>(
+            <th key={h} style={{padding:"10px 14px",textAlign:"left",fontSize:11,color:SC.muted,fontWeight:600,letterSpacing:.5,whiteSpace:"nowrap"}}>{h}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((rec,i)=>{
+          const emp=employees.find(e=>e.id===rec.empId);
+          const et=tasks?tasks.filter(t=>t.assignTo===rec.empId&&t.createdAt===rec.date):[];
+          return <tr key={rec.id||i} style={{borderTop:"1px solid "+SC.border,background:i%2===0?"transparent":"#0D1828"}}>
+            <td style={TD}>{rec.date}</td>
+            <td style={TD}><div style={{fontWeight:600,color:SC.text,fontSize:13}}>{rec.empName}</div><div style={{fontSize:11,color:SC.muted}}>{rec.empId}</div></td>
+            <td style={TD}><span style={{fontSize:12,color:"#94A3B8"}}>{emp?.department||rec.dept}</span></td>
+            <td style={TD}>{rec.checkIn||"—"}</td>
+            <td style={TD}>{rec.checkOut||"—"}</td>
+            <td style={TD}><span style={{color:SC.accent,fontWeight:600}}>{rec.hours?rec.hours+"h":"—"}</span></td>
+            <td style={TD}><Chip text={rec.late?"Late":"On Time"} color={rec.late?SC.yellow:SC.green}/>{" "}<Chip text={rec.checkOut?"Done":rec.checkIn?"Active":"Absent"} color={rec.checkOut?SC.purple:rec.checkIn?SC.green:SC.red}/></td>
+            {!compact&&<td style={TD}>{et.length>0?et.map(t=><div key={t.id} style={{marginBottom:3}}><Chip text={t.status} color={STC[t.status]}/><span style={{fontSize:11,color:SC.muted,marginLeft:5}}>{t.task}</span></div>):<span style={{color:SC.muted,fontSize:12}}>—</span>}</td>}
+          </tr>;
+        })}
+      </tbody>
+    </table>
+  </div>;
+}
+
+function ProfileCard({emp,tasks,attendance,todayRec}){
+  const th=attendance.filter(a=>a.hours>0).reduce((s,a)=>s+a.hours,0).toFixed(1);
+  return <div style={{display:"grid",gridTemplateColumns:"290px 1fr",gap:20}}>
+    <div style={{background:SC.card,border:"1px solid "+SC.border,borderRadius:14,padding:24}}>
+      <div style={{display:"flex",flexDirection:"column",alignItems:"center",marginBottom:20}}>
+        <Av name={emp.name} id={emp.id} size={76} fs={26}/>
+        <div style={{fontWeight:800,color:SC.text,fontSize:17,marginTop:12,textAlign:"center"}}>{emp.name}</div>
+        <div style={{color:SC.accent,fontSize:12,marginTop:2}}>{emp.designation}</div>
+        <Chip text={emp.role==="manager"?"Manager":"Employee"} color={emp.role==="manager"?SC.purple:SC.accent} style={{marginTop:8}}/>
+      </div>
+      {[["ID",emp.id],["Department",emp.department],["Email",emp.email],["Mobile",emp.mobile],["Joined",emp.doj],["Address",emp.address],["Emergency",emp.emergency]].map(([k,v])=>(
+        <div key={k} style={{display:"flex",justifyContent:"space-between",padding:"7px 0",borderBottom:"1px solid "+SC.border}}>
+          <span style={{fontSize:12,color:SC.muted}}>{k}</span>
+          <span style={{fontSize:12,color:SC.text,textAlign:"right",maxWidth:150,wordBreak:"break-word"}}>{v||"—"}</span>
+        </div>
+      ))}
+    </div>
+    <div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:16}}>
+        {[{l:"Days Present",v:attendance.filter(a=>a.checkIn).length,c:SC.green},{l:"Total Hours",v:th+"h",c:SC.accent},{l:"Tasks Assigned",v:tasks.length,c:SC.purple},{l:"Completed",v:tasks.filter(t=>t.status==="Completed").length,c:SC.green},{l:"Late Marks",v:attendance.filter(a=>a.late).length,c:SC.yellow},{l:"Avg Hrs/Day",v:attendance.filter(a=>a.hours>0).length?(th/attendance.filter(a=>a.hours>0).length).toFixed(1)+"h":"—",c:SC.orange}].map(s=>(
+          <div key={s.l} style={{background:SC.card,border:"1px solid "+s.c+"33",borderRadius:10,padding:"12px 14px"}}>
+            <div style={{fontSize:22,fontWeight:800,color:s.c}}>{s.v}</div>
+            <div style={{fontSize:11,color:SC.muted,marginTop:3}}>{s.l}</div>
+          </div>
+        ))}
+      </div>
+      {todayRec&&<div style={{background:SC.card,border:"1px solid "+SC.border,borderRadius:10,padding:16}}>
+        <Lbl>TODAY</Lbl>
+        <div style={{display:"flex",gap:20,flexWrap:"wrap"}}>
+          <div><div style={{fontSize:11,color:SC.muted}}>Check In</div><div style={{fontWeight:700,color:SC.green,fontSize:16}}>{todayRec.checkIn}</div></div>
+          {todayRec.checkOut&&<div><div style={{fontSize:11,color:SC.muted}}>Check Out</div><div style={{fontWeight:700,color:SC.accent,fontSize:16}}>{todayRec.checkOut}</div></div>}
+          {todayRec.hours>0&&<div><div style={{fontSize:11,color:SC.muted}}>Hours</div><div style={{fontWeight:700,color:SC.text,fontSize:16}}>{todayRec.hours}h</div></div>}
+          {todayRec.late&&<Chip text="⚠ Late" color={SC.yellow}/>}
+        </div>
+      </div>}
+    </div>
+  </div>;
+}
+
+function EmpFields({form,setForm,isNew}){
+  const f=(k,v)=>setForm(p=>({...p,[k]:v}));
+  return <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+    <FF label="Employee ID *"><input value={form.id||""} onChange={e=>f("id",e.target.value)} disabled={!isNew} style={{...INP,opacity:isNew?1:.5}}/></FF>
+    <FF label="Full Name *"><input value={form.name||""} onChange={e=>f("name",e.target.value)} placeholder="Full name" style={INP}/></FF>
+    <FF label="Designation"><input value={form.designation||""} onChange={e=>f("designation",e.target.value)} placeholder="e.g. GIS Engineer" style={INP}/></FF>
+    <FF label="Department"><select value={form.department||"GIS"} onChange={e=>f("department",e.target.value)} style={INP}>{DEPTS.map(d=><option key={d}>{d}</option>)}</select></FF>
+    <FF label="Role"><select value={form.role||"employee"} onChange={e=>f("role",e.target.value)} style={INP}><option value="employee">Employee</option><option value="manager">Manager</option></select></FF>
+    <FF label="Date of Joining"><input type="date" value={form.doj||""} onChange={e=>f("doj",e.target.value)} style={INP}/></FF>
+    <FF label="Email" span={2}><input type="email" value={form.email||""} onChange={e=>f("email",e.target.value)} placeholder="email@bprsolutions.in" style={INP}/></FF>
+    <FF label="Mobile"><input value={form.mobile||""} onChange={e=>f("mobile",e.target.value)} placeholder="10-digit" style={INP}/></FF>
+    <FF label="Emergency"><input value={form.emergency||""} onChange={e=>f("emergency",e.target.value)} placeholder="Emergency number" style={INP}/></FF>
+    <FF label="Address" span={2}><input value={form.address||""} onChange={e=>f("address",e.target.value)} placeholder="City, State" style={INP}/></FF>
+    <FF label={isNew?"Password *":"New Password"} span={2}><input type="password" value={form.password||""} onChange={e=>f("password",e.target.value)} placeholder={isNew?"Set login password":"Leave blank to keep"} style={INP}/></FF>
+  </div>;
+}
+
+function Sidebar({user,view,setView,logout,isManager}){
+  const mgr=[{id:"dashboard",i:"📊",l:"Live Dashboard"},{id:"attendance",i:"🕐",l:"Attendance"},{id:"tasks",i:"📋",l:"Work Allocation"},{id:"employees",i:"👥",l:"Employees"},{id:"reports",i:"📁",l:"Reports & Export"},{id:"profile",i:"👤",l:"My Profile"}];
+  const emp=[{id:"dashboard",i:"🏠",l:"Dashboard"},{id:"workstation",i:"💻",l:"My Workstation"},{id:"attendance",i:"🕐",l:"Attendance"},{id:"tasks",i:"📋",l:"All Tasks"},{id:"profile",i:"👤",l:"My Profile"}];
+  return <div style={{width:220,minHeight:"100vh",background:"#0D1829",borderRight:"1px solid "+SC.border,display:"flex",flexDirection:"column",flexShrink:0}}>
+    <div style={{padding:"22px 18px 16px",borderBottom:"1px solid "+SC.border}}>
+      <div style={{fontSize:16,fontWeight:800,color:SC.accent}}>BPR Solutions</div>
+      <div style={{fontSize:11,color:SC.muted,marginTop:2}}>Workforce Portal</div>
+    </div>
+    <div style={{padding:"10px 8px",flex:1}}>
+      {(isManager?mgr:emp).map(n=>(
+        <button key={n.id} onClick={()=>setView(n.id)} style={{width:"100%",textAlign:"left",padding:"9px 11px",borderRadius:8,border:"none",cursor:"pointer",marginBottom:2,background:view===n.id?"#1A3A5C":"transparent",color:view===n.id?SC.accent:"#5A7A9A",fontSize:13,fontWeight:view===n.id?700:400,display:"flex",alignItems:"center",gap:9}}>
+          <span style={{fontSize:15}}>{n.i}</span>{n.l}
+        </button>
+      ))}
+    </div>
+    <div style={{padding:"14px 16px",borderTop:"1px solid "+SC.border}}>
+      <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}>
+        <Av name={user.name} id={user.id} size={34}/>
+        <div>
+          <div style={{fontSize:12,fontWeight:600,color:SC.text,lineHeight:1.2}}>{user.name}</div>
+          <div style={{fontSize:10,color:SC.accent,textTransform:"uppercase",letterSpacing:.8}}>{user.role}</div>
+        </div>
+      </div>
+      <button onClick={logout} style={{width:"100%",padding:"8px",background:"#3D0B0B",border:"1px solid "+SC.red+"44",borderRadius:6,color:"#FCA5A5",cursor:"pointer",fontSize:12,fontWeight:600}}>Sign Out</button>
+    </div>
+  </div>;
+}
+
+function LoginScreen({lf,setLF,login,err,setErr}){
+  return <div style={{minHeight:"100vh",background:SC.bg,display:"flex"}}>
+    <div style={{flex:1,display:"flex",flexDirection:"column",justifyContent:"center",alignItems:"center",padding:40}}>
+      <div style={{maxWidth:400,width:"100%"}}>
+        <div style={{textAlign:"center",marginBottom:32}}>
+          <div style={{width:60,height:60,borderRadius:16,background:SC.accent+"18",border:"2px solid "+SC.accent+"33",display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,margin:"0 auto 14px"}}>🏢</div>
+          <div style={{fontSize:28,fontWeight:800,color:SC.accent}}>BPR Solutions</div>
+          <div style={{color:SC.muted,marginTop:3,fontSize:14}}>Employee Attendance & Workforce Portal</div>
+        </div>
+        <div style={{background:SC.card,border:"1px solid "+SC.border,borderRadius:16,padding:30}}>
+          <div style={{fontSize:17,fontWeight:700,color:SC.text,marginBottom:18}}>Sign In</div>
+          <FF label="Employee ID"><input value={lf.id} onChange={e=>{setLF(p=>({...p,id:e.target.value}));setErr("");}} placeholder="e.g. EMP001" style={INP}/></FF>
+          <div style={{height:12}}/>
+          <FF label="Password"><input type="password" value={lf.password} onChange={e=>{setLF(p=>({...p,password:e.target.value}));setErr("");}} onKeyDown={e=>e.key==="Enter"&&login()} placeholder="Your password" style={INP}/></FF>
+          {err&&<div style={{color:SC.red,fontSize:13,marginTop:12,padding:"9px 12px",background:"#7F1D1D18",borderRadius:6,border:"1px solid "+SC.red+"33"}}>{err}</div>}
+          <button onClick={login} style={{marginTop:18,width:"100%",padding:"12px",background:"linear-gradient(90deg,"+SC.accent+","+SC.accentDark+")",border:"none",borderRadius:8,color:SC.bg,fontWeight:800,cursor:"pointer",fontSize:15}}>Sign In →</button>
+        </div>
+        <div style={{marginTop:16,background:SC.card,border:"1px solid "+SC.border,borderRadius:12,padding:14}}>
+          <div style={{fontSize:11,color:SC.muted,marginBottom:8,fontWeight:600,letterSpacing:.6}}>DEMO ACCOUNTS</div>
+          {[{id:"EMP001",n:"Jaswanth Kumar",r:"Manager",p:"admin123"},{id:"EMP002",n:"Priya Sharma",r:"Employee",p:"priya123"},{id:"EMP003",n:"Ravi Teja",r:"Employee",p:"ravi123"}].map(e=>(
+            <div key={e.id} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:"1px solid "+SC.border}}>
+              <span style={{fontSize:11,color:"#94A3B8"}}>{e.id} · {e.n} ({e.r})</span>
+              <span style={{fontSize:11,color:SC.accent,fontFamily:"monospace"}}>{e.p}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+    <div style={{width:300,background:"linear-gradient(160deg,#0D2040 0%,#0D1829 100%)",display:"flex",flexDirection:"column",justifyContent:"center",padding:36}}>
+      <div style={{fontSize:12,color:SC.muted,letterSpacing:.8,marginBottom:18,fontWeight:600}}>FEATURES</div>
+      {["📊 Manager Live Dashboard","💻 Employee Workstations","🕐 Check-In / Check-Out","📋 Task Allocation","👥 Employee Management","📥 Export Excel, CSV, PDF","🔴 Real-time Status Board","🔒 Role-based Login"].map((f,i)=>(
+        <div key={i} style={{display:"flex",alignItems:"center",gap:12,marginBottom:10,padding:"9px 12px",background:SC.card,borderRadius:9,border:"1px solid "+SC.border}}>
+          <span>{f.slice(0,2)}</span><span style={{color:"#94A3B8",fontSize:13}}>{f.slice(3)}</span>
+        </div>
+      ))}
+    </div>
+  </div>;
+}
+
+function MgrDash({employees,attendance,tasks,todayAtt,presentIds,liveTime,lf,setLF}){
+  const absent=employees.filter(e=>!presentIds.includes(e.id));
+  const active=todayAtt.filter(a=>a.checkIn&&!a.checkOut);
+  const filtered=lf==="Present"?employees.filter(e=>presentIds.includes(e.id)):lf==="Absent"?employees.filter(e=>!presentIds.includes(e.id)):lf==="Active"?employees.filter(e=>active.find(a=>a.empId===e.id)):employees;
+  return <div>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:28,flexWrap:"wrap",gap:12}}>
+      <div>
+        <h1 style={{fontSize:26,fontWeight:800,color:SC.text,margin:0}}>Live Operations Board</h1>
+        <p style={{color:SC.muted,marginTop:4,fontSize:13,marginBottom:0}}>BPR Solutions · {liveTime.toLocaleDateString("en-IN",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</p>
+      </div>
+      <div style={{display:"flex",alignItems:"center",gap:8,background:SC.green+"15",border:"1px solid "+SC.green+"33",borderRadius:10,padding:"8px 16px"}}>
+        <span style={{width:8,height:8,borderRadius:"50%",background:SC.green,display:"inline-block"}}/>
+        <span style={{fontSize:12,color:SC.green,fontWeight:700}}>LIVE</span>
+        <span style={{fontSize:12,color:SC.muted,marginLeft:4}}>{liveTime.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})}</span>
+      </div>
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:12,marginBottom:28}}>
+      {[{l:"Total Staff",v:employees.length,c:SC.accent,i:"👥"},{l:"Present",v:presentIds.length,c:SC.green,i:"✅"},{l:"Absent",v:absent.length,c:SC.red,i:"❌"},{l:"Active Now",v:active.length,c:SC.yellow,i:"⚡"},{l:"In Progress",v:tasks.filter(t=>t.status==="In Progress").length,c:SC.purple,i:"🔄"},{l:"Completed",v:tasks.filter(t=>t.status==="Completed").length,c:SC.green,i:"🏆"},{l:"Pending",v:tasks.filter(t=>t.status==="Not Started").length,c:SC.orange,i:"⏳"},{l:"Overdue",v:tasks.filter(t=>t.deadline<toDay()&&t.status!=="Completed").length,c:SC.red,i:"⚠"}].map(s=>(
+        <div key={s.l} style={{background:SC.card,border:"1px solid "+s.c+"22",borderRadius:12,padding:"14px 16px"}}>
+          <div style={{fontSize:18}}>{s.i}</div>
+          <div style={{fontSize:26,fontWeight:800,color:s.c,lineHeight:1.1,marginTop:4}}>{s.v}</div>
+          <div style={{fontSize:11,color:SC.muted,marginTop:3}}>{s.l}</div>
+        </div>
+      ))}
+    </div>
+    <div style={{background:SC.card,border:"1px solid "+SC.border,borderRadius:14,overflow:"hidden",marginBottom:24}}>
+      <div style={{padding:"14px 20px",borderBottom:"1px solid "+SC.border,display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:10}}>
+        <div style={{fontWeight:700,color:SC.text,fontSize:15}}>🔴 Employee Live Status</div>
+        <div style={{display:"flex",gap:6}}>
+          {["All","Present","Absent","Active"].map(f=>(
+            <button key={f} onClick={()=>setLF(f)} style={{padding:"5px 12px",border:"none",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:600,background:lf===f?SC.accent:SC.borderLight,color:lf===f?SC.bg:SC.muted}}>{f}</button>
+          ))}
+        </div>
+      </div>
+      <div style={{overflowX:"auto"}}>
+        <table style={{width:"100%",borderCollapse:"collapse",minWidth:750}}>
+          <thead>
+            <tr style={{background:"#0A1422"}}>
+              {["Employee","Department","Designation","Status","Check In","Check Out","Hours","Current Task"].map(h=>(
+                <th key={h} style={{padding:"10px 14px",textAlign:"left",fontSize:11,color:SC.muted,fontWeight:600,letterSpacing:.6,whiteSpace:"nowrap"}}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((emp,i)=>{
+              const rec=todayAtt.find(a=>a.empId===emp.id);
+              const isActive=rec?.checkIn&&!rec.checkOut;
+              const t=tasks.find(t=>t.assignTo===emp.id&&t.status==="In Progress");
+              return <tr key={emp.id} style={{borderTop:"1px solid "+SC.border,background:i%2===0?"transparent":"#0D1828"}}>
+                <td style={TD}><div style={{display:"flex",alignItems:"center",gap:10}}><Av name={emp.name} id={emp.id} size={32}/><div><div style={{fontWeight:600,color:SC.text,fontSize:13}}>{emp.name}</div><div style={{fontSize:11,color:SC.muted}}>{emp.id}</div></div></div></td>
+                <td style={TD}><span style={{fontSize:12,color:"#94A3B8"}}>{emp.department}</span></td>
+                <td style={TD}><span style={{fontSize:12,color:"#94A3B8"}}>{emp.designation}</span></td>
+                <td style={TD}><Chip text={isActive?"● Active":rec?.checkIn?"✓ Out":"● Absent"} color={isActive?SC.green:rec?.checkIn?SC.accent:SC.red}/>{rec?.late&&<Chip text="Late" color={SC.yellow} style={{marginLeft:4}}/>}</td>
+                <td style={TD}>{rec?.checkIn||<span style={{color:SC.muted}}>—</span>}</td>
+                <td style={TD}>{rec?.checkOut||<span style={{color:SC.muted}}>—</span>}</td>
+                <td style={TD}><span style={{color:SC.accent,fontWeight:600}}>{rec?.hours?rec.hours+"h":"—"}</span></td>
+                <td style={TD}>{t?<div><div style={{fontSize:12,color:SC.yellow,fontWeight:600}}>{t.task}</div><div style={{fontSize:11,color:SC.muted}}>{t.project}</div></div>:<span style={{color:SC.muted,fontSize:12}}>—</span>}</td>
+              </tr>;
+            })}
+          </tbody>
+        </table>
+        {filtered.length===0&&<div style={{padding:32,textAlign:"center",color:SC.muted}}>No employees match.</div>}
+      </div>
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:20}}>
+      <div style={{background:SC.card,border:"1px solid "+SC.border,borderRadius:14,padding:20}}>
+        <Lbl>TASK COMPLETION BY EMPLOYEE</Lbl>
+        {employees.filter(e=>e.role==="employee").map(emp=>{
+          const et=tasks.filter(t=>t.assignTo===emp.id);
+          const done=et.filter(t=>t.status==="Completed").length;
+          const pct=et.length?Math.round(done/et.length*100):0;
+          return <div key={emp.id} style={{marginBottom:14}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:5}}><span style={{fontSize:13,color:SC.text,fontWeight:500}}>{emp.name}</span><span style={{fontSize:11,color:SC.muted}}>{done}/{et.length} · {pct}%</span></div>
+            <div style={{height:5,background:SC.borderLight,borderRadius:3}}><div style={{height:"100%",width:pct+"%",background:"linear-gradient(90deg,"+SC.accent+","+SC.green+")",borderRadius:3}}/></div>
+          </div>;
+        })}
+      </div>
+      <div style={{background:SC.card,border:"1px solid "+SC.border,borderRadius:14,padding:20}}>
+        <Lbl>OVERDUE TASKS ⚠</Lbl>
+        {(()=>{const od=tasks.filter(t=>t.deadline<toDay()&&t.status!=="Completed");return od.length===0?<div style={{color:SC.muted,fontSize:13}}>No overdue tasks. 🎉</div>:od.map(t=>{const e=employees.find(e=>e.id===t.assignTo);return <div key={t.id} style={{padding:"9px 0",borderBottom:"1px solid "+SC.border}}><div style={{fontSize:13,fontWeight:600,color:SC.red}}>{t.task}</div><div style={{fontSize:11,color:SC.muted,marginTop:2}}>{t.project} · {e?.name} · Due: {t.deadline}</div></div>;});})()}
+      </div>
+    </div>
+  </div>;
+}
+
+function EmpDash({user,rec,checkIn,checkOut,myTasks,updateStatus,employees}){
+  return <div>
+    <h1 style={{fontSize:24,fontWeight:800,color:SC.text,margin:"0 0 4px"}}>Good {greet()}, {user.name.split(" ")[0]} 👋</h1>
+    <p style={{color:SC.muted,marginBottom:24,fontSize:13}}>{new Date().toLocaleDateString("en-IN",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</p>
+    <CheckBar rec={rec} checkIn={checkIn} checkOut={checkOut}/>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:12,margin:"20px 0"}}>
+      {[{l:"My Tasks",v:myTasks.length,c:SC.accent},{l:"In Progress",v:myTasks.filter(t=>t.status==="In Progress").length,c:SC.yellow},{l:"Completed",v:myTasks.filter(t=>t.status==="Completed").length,c:SC.green},{l:"Pending",v:myTasks.filter(t=>t.status==="Not Started").length,c:SC.orange}].map(s=>(
+        <div key={s.l} style={{background:SC.card,border:"1px solid "+s.c+"33",borderRadius:12,padding:"14px 16px"}}>
+          <div style={{fontSize:24,fontWeight:800,color:s.c}}>{s.v}</div>
+          <div style={{fontSize:11,color:SC.muted,marginTop:3}}>{s.l}</div>
+        </div>
+      ))}
+    </div>
+    <Lbl>TODAY'S TASKS</Lbl>
+    {myTasks.length===0?<Empty msg="No tasks assigned. Check with your manager."/>:
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))",gap:14}}>
+        {myTasks.slice(0,4).map(t=><TCard key={t.id} task={t} employees={employees} isManager={false} updateStatus={updateStatus}/>)}
+      </div>
+    }
+  </div>;
+}
+
+export default function App(){
+  const[employees,setEmployees]=useState(()=>lg("bpr2_employees",SEED));
+  const[attendance,setAttendance]=useState(()=>lg("bpr2_attendance",[]));
+  const[tasks,setTasks]=useState(()=>lg("bpr2_tasks",[]));
+  const[cu,setCU]=useState(null);
+  const[view,setView]=useState("dashboard");
+  const[toast,setToast]=useState(null);
+  const[lf,setLF]=useState({id:"",password:""});
+  const[le,setLE]=useState("");
+  const[liveTime,setLive]=useState(new Date());
+  const[modals,setModals]=useState({task:false,addEmp:false,editEmp:null,viewEmp:null});
+  const[newTask,setNewTask]=useState({project:"",task:"",assignTo:"",priority:"Medium",deadline:"",notes:""});
+  const[empForm,setEmpForm]=useState({});
+  const[efmt,setEfmt]=useState("xlsx");
+  const[dfilt,setDfilt]=useState("All");
+  const[lfilt,setLfilt]=useState("All");
+
+  useEffect(()=>{ls("bpr2_employees",employees);},[employees]);
+  useEffect(()=>{ls("bpr2_attendance",attendance);},[attendance]);
+  useEffect(()=>{ls("bpr2_tasks",tasks);},[tasks]);
+  useEffect(()=>{const t=setInterval(()=>setLive(new Date()),30000);return()=>clearInterval(t);},[]);
+
+  const toast_=(msg,type="ok")=>{setToast({msg,type});setTimeout(()=>setToast(null),3200);};
+  const login=()=>{const emp=employees.find(e=>e.id===lf.id.trim()&&e.password===lf.password);if(!emp)return setLE("Invalid Employee ID or password.");setCU(emp);setLE("");setView("dashboard");toast_("Welcome, "+emp.name.split(" ")[0]+"!");};
+  const logout=()=>{setCU(null);setView("dashboard");setLF({id:"",password:""});};
+
+  const todayRec=attendance.find(a=>a.empId===cu?.id&&a.date===toDay());
+  const isLate=()=>{const n=new Date();return n.getHours()>9||(n.getHours()===9&&n.getMinutes()>30);};
+  const checkIn=()=>{if(todayRec)return toast_("Already checked in.","warn");setAttendance(p=>[...p,{id:Date.now(),empId:cu.id,empName:cu.name,dept:cu.department,date:toDay(),checkIn:nowT(),checkOut:null,hours:0,late:isLate()}]);toast_("✅ Checked in!");};
+  const checkOut=()=>{if(!todayRec)return toast_("Haven't checked in.","warn");if(todayRec.checkOut)return toast_("Already checked out.","warn");const co=nowT();setAttendance(p=>p.map(r=>r.id===todayRec.id?{...r,checkOut:co,hours:hrs(r.checkIn,co)}:r));toast_("👋 Checked out!");};
+
+  const addTask=()=>{if(!newTask.project||!newTask.task||!newTask.assignTo||!newTask.deadline)return toast_("Fill all required fields.","warn");setTasks(p=>[...p,{id:Date.now(),...newTask,assignedBy:cu.name,status:"Not Started",createdAt:toDay(),updatedAt:toDay()}]);closeM("task");setNewTask({project:"",task:"",assignTo:"",priority:"Medium",deadline:"",notes:""});toast_("📋 Task assigned!");};
+  const updateStatus=(id,status)=>{setTasks(p=>p.map(t=>t.id===id?{...t,status,updatedAt:toDay()}:t));toast_("Status → \""+status+"\"");};
+  const deleteTask=(id)=>{setTasks(p=>p.filter(t=>t.id!==id));toast_("Task deleted","warn");};
+
+  const openAddEmp=()=>{setEmpForm({id:"EMP"+String(employees.length+1).padStart(3,"0"),name:"",email:"",mobile:"",department:"GIS",role:"employee",password:"",doj:toDay(),designation:"",address:"",emergency:""});setModals(m=>({...m,addEmp:true}));};
+  const saveNewEmp=()=>{if(!empForm.name||!empForm.id||!empForm.password)return toast_("Name, ID and password required.","warn");if(employees.find(e=>e.id===empForm.id))return toast_("ID already exists.","warn");setEmployees(p=>[...p,empForm]);closeM("addEmp");toast_("👤 Employee added!");};
+  const saveEditEmp=()=>{setEmployees(p=>p.map(e=>e.id===empForm.id?empForm:e));if(cu.id===empForm.id)setCU(empForm);closeM("editEmp");toast_("✏️ Updated!");};
+  const deleteEmp=(id)=>{if(id===cu.id)return toast_("Cannot delete yourself.","warn");setEmployees(p=>p.filter(e=>e.id!==id));toast_("Removed","warn");};
+  const closeM=(k)=>setModals(m=>({...m,[k]:k==="editEmp"||k==="viewEmp"?null:false}));
+
+  const todayAtt=attendance.filter(a=>a.date===toDay());
+  const presentIds=todayAtt.filter(a=>a.checkIn).map(a=>a.empId);
+  const myTasks=tasks.filter(t=>t.assignTo===cu?.id);
+  const isManager=cu?.role==="manager";
+
+  const exportData=useCallback(()=>{
+    const rows=attendance.map(a=>{const et=tasks.filter(t=>t.assignTo===a.empId&&t.createdAt===a.date);return{Date:a.date,Employee_ID:a.empId,Name:a.empName,Department:a.dept||"",Check_In:a.checkIn||"-",Check_Out:a.checkOut||"-",Hours:a.hours||0,Late:a.late?"Yes":"No",Projects:et.map(t=>t.project).join("; ")||"-",Tasks_:et.map(t=>t.task).join("; ")||"-",Status:et.map(t=>t.status).join("; ")||"-"};});
+    if(efmt==="pdf"){const html="<html><head><style>body{font-family:Arial;font-size:10px}h2{color:#1e3a5f}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 7px}th{background:#1e3a5f;color:#fff}</style></head><body><h2>BPR Solutions Report "+toDay()+"</h2><table><tr>"+Object.keys(rows[0]||{}).map(k=>"<th>"+k+"</th>").join("")+"</tr>"+rows.map(r=>"<tr>"+Object.values(r).map(v=>"<td>"+v+"</td>").join("")+"</tr>").join("")+"</table></body></html>";const w=window.open("","_blank");w.document.write(html);w.document.close();w.print();return;}
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"Attendance");
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(tasks.map(t=>({Task_ID:t.id,Project:t.project,Task:t.task,Assigned_To:t.assignTo,Assigned_By:t.assignedBy,Priority:t.priority,Deadline:t.deadline,Status:t.status,Notes:t.notes||""}))),  "Tasks");
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(employees.map(e=>({ID:e.id,Name:e.name,Email:e.email,Mobile:e.mobile,Department:e.department,Designation:e.designation,Role:e.role,DOJ:e.doj,Address:e.address}))),"Employees");
+    XLSX.writeFile(wb,efmt==="csv"?"BPR_Report_"+toDay()+".csv":"BPR_Report_"+toDay()+".xlsx");
+    toast_("📥 Exported as "+efmt.toUpperCase());
+  },[attendance,tasks,employees,efmt]);
+
+  if(!cu)return <LoginScreen lf={lf} setLF={setLF} login={login} err={le} setErr={setLE}/>;
+
+  return <div style={{minHeight:"100vh",background:SC.bg,color:SC.text,display:"flex"}}>
+    {toast&&<div className="toast" style={{position:"fixed",top:20,right:20,zIndex:9999,background:toast.type==="warn"?"#5C2000":"#003D28",color:"#fff",padding:"12px 22px",borderRadius:10,boxShadow:"0 8px 30px rgba(0,0,0,.6)",fontSize:13,fontWeight:500,maxWidth:320,lineHeight:1.5,border:"1px solid "+(toast.type==="warn"?SC.orange+"33":SC.green+"33")}}>{toast.msg}</div>}
+    <Sidebar user={cu} view={view} setView={setView} logout={logout} isManager={isManager}/>
+    <div style={{flex:1,overflowY:"auto",minHeight:"100vh"}}>
+      <div style={{position:"sticky",top:0,zIndex:50,background:SC.surface+"EE",backdropFilter:"blur(8px)",borderBottom:"1px solid "+SC.border,padding:"10px 28px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+        <div style={{fontSize:12,color:SC.muted}}>{new Date().toLocaleDateString("en-IN",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</div>
+        <div style={{fontSize:11,color:SC.green,fontWeight:600,padding:"4px 12px",background:SC.green+"15",border:"1px solid "+SC.green+"33",borderRadius:20}}>● BPR Solutions Portal</div>
+      </div>
+      <div style={{padding:"28px 32px"}}>
+
+        {view==="dashboard"&&isManager&&<MgrDash employees={employees} attendance={attendance} tasks={tasks} todayAtt={todayAtt} presentIds={presentIds} liveTime={liveTime} lf={lfilt} setLF={setLfilt}/>}
+        {view==="dashboard"&&!isManager&&<EmpDash user={cu} rec={todayRec} checkIn={checkIn} checkOut={checkOut} myTasks={myTasks} updateStatus={updateStatus} employees={employees}/>}
+
+        {view==="attendance"&&<div>
+          <SH title="Attendance Records" sub={isManager?"Full team attendance log":"Your attendance history"}/>
+          {!isManager&&<CheckBar rec={todayRec} checkIn={checkIn} checkOut={checkOut}/>}
+          <div style={{marginTop:20}}/>
+          <AttTable rows={isManager?[...attendance].sort((a,b)=>b.date.localeCompare(a.date)):attendance.filter(a=>a.empId===cu.id).sort((a,b)=>b.date.localeCompare(a.date))} employees={employees} tasks={tasks}/>
+        </div>}
+
+        {view==="tasks"&&<div>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:24,flexWrap:"wrap",gap:12}}>
+            <SH title="Work Allocation" sub={isManager?"Assign and manage all tasks":"Tasks assigned to you"}/>
+            {isManager&&<Btn label="＋ Assign Task" onClick={()=>setModals(m=>({...m,task:true}))} bg={SC.accent} fg={SC.bg}/>}
+          </div>
+          <TaskBoard tasks={isManager?tasks:tasks.filter(t=>t.assignTo===cu.id)} employees={employees} isManager={isManager} deleteTask={deleteTask} updateStatus={updateStatus}/>
+        </div>}
+
+        {view==="workstation"&&!isManager&&<div>
+          <SH title="My Workstation" sub="Your tasks and today's activity"/>
+          <CheckBar rec={todayRec} checkIn={checkIn} checkOut={checkOut}/>
+          <div style={{marginTop:24}}>
+            <Lbl>MY ASSIGNED TASKS</Lbl>
+            {myTasks.length===0?<Empty msg="No tasks assigned yet."/>:
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(310px,1fr))",gap:14}}>
+                {myTasks.map(t=><TCard key={t.id} task={t} employees={employees} isManager={false} updateStatus={updateStatus} deleteTask={deleteTask}/>)}
+              </div>
+            }
+          </div>
+          <div style={{marginTop:32}}>
+            <Lbl>ATTENDANCE HISTORY (LAST 10)</Lbl>
+            <AttTable rows={attendance.filter(a=>a.empId===cu.id).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10)} employees={employees} tasks={tasks} compact/>
+          </div>
+        </div>}
+
+        {view==="employees"&&isManager&&<div>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:24,flexWrap:"wrap",gap:12}}>
+            <SH title="Employee Management" sub="Add, view and manage all team members"/>
+            <div style={{display:"flex",gap:10,alignItems:"center"}}>
+              <select value={dfilt} onChange={e=>setDfilt(e.target.value)} style={{...INP,width:155,padding:"8px 12px"}}>
+                <option value="All">All Departments</option>
+                {DEPTS.map(d=><option key={d}>{d}</option>)}
+              </select>
+              <Btn label="＋ Add Employee" onClick={openAddEmp} bg={SC.green} fg={SC.bg}/>
+            </div>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(270px,1fr))",gap:16}}>
+            {employees.filter(e=>dfilt==="All"||e.department===dfilt).map(emp=>{
+              const rec=todayAtt.find(a=>a.empId===emp.id);
+              const present=!!rec?.checkIn;
+              const inProg=tasks.filter(t=>t.assignTo===emp.id&&t.status==="In Progress");
+              return <div key={emp.id} style={{background:SC.card,border:"1px solid "+(present?SC.green+"44":SC.red+"44"),borderRadius:14,padding:20}}>
+                <div style={{display:"flex",justifyContent:"space-between",marginBottom:12}}>
+                  <Av name={emp.name} id={emp.id} size={46}/>
+                  <Chip text={present?"● Present":"● Absent"} color={present?SC.green:SC.red}/>
+                </div>
+                <div style={{fontWeight:700,color:SC.text,fontSize:15}}>{emp.name}</div>
+                <div style={{fontSize:12,color:SC.accent,marginTop:2}}>{emp.designation}</div>
+                <div style={{fontSize:12,color:SC.muted,marginTop:1}}>{emp.id} · {emp.department}</div>
+                <div style={{fontSize:12,color:SC.muted,marginTop:1}}>📱 {emp.mobile}</div>
+                {rec&&<div style={{marginTop:8,fontSize:12,color:"#94A3B8"}}>In: {rec.checkIn}{rec.checkOut?" · Out: "+rec.checkOut:" · Active"}{rec.hours>0?" · "+rec.hours+"h":""}</div>}
+                {inProg.length>0&&<div style={{marginTop:4,fontSize:11,color:SC.yellow}}>⚡ {inProg.length} task{inProg.length>1?"s":""} in progress</div>}
+                {rec?.late&&<Chip text="Late" color={SC.yellow} style={{marginTop:6}}/>}
+                <div style={{display:"flex",gap:8,marginTop:14}}>
+                  <Btn label="View" onClick={()=>{setEmpForm({...emp});setModals(m=>({...m,viewEmp:emp.id}));}} bg={SC.borderLight} fg={SC.text} sm/>
+                  <Btn label="Edit" onClick={()=>{setEmpForm({...emp});setModals(m=>({...m,editEmp:emp.id}));}} bg={SC.accent+"22"} fg={SC.accent} sm/>
+                  {emp.id!==cu.id&&<Btn label="Del" onClick={()=>deleteEmp(emp.id)} bg={SC.red+"22"} fg={SC.red} sm/>}
+                </div>
+              </div>;
+            })}
+          </div>
+        </div>}
+
+        {view==="reports"&&isManager&&<div>
+          <SH title="Reports & Export" sub="Download attendance linked to task data"/>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:14,marginBottom:28}}>
+            {[{l:"Attendance Logs",v:attendance.length,c:SC.accent},{l:"Total Tasks",v:tasks.length,c:SC.purple},{l:"Completion Rate",v:tasks.length?Math.round(tasks.filter(t=>t.status==="Completed").length/tasks.length*100)+"%":"—",c:SC.green},{l:"Avg Daily Hours",v:(()=>{const h=attendance.filter(a=>a.hours>0);return h.length?(h.reduce((s,a)=>s+a.hours,0)/h.length).toFixed(1)+"h":"—"})(),c:SC.yellow},{l:"Late Count",v:attendance.filter(a=>a.late).length,c:SC.red},{l:"Active Today",v:todayAtt.filter(a=>a.checkIn&&!a.checkOut).length,c:SC.orange}].map(s=>(
+              <div key={s.l} style={{background:SC.card,border:"1px solid "+s.c+"33",borderRadius:12,padding:"16px 18px"}}>
+                <div style={{fontSize:26,fontWeight:800,color:s.c}}>{s.v}</div>
+                <div style={{fontSize:11,color:SC.muted,marginTop:3}}>{s.l}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{background:SC.card,border:"1px solid "+SC.border,borderRadius:12,padding:24,maxWidth:500,marginBottom:28}}>
+            <div style={{fontWeight:700,color:SC.text,fontSize:16,marginBottom:4}}>📥 Export Report</div>
+            <div style={{color:SC.muted,fontSize:12,marginBottom:16}}>Excel: 3 sheets — Attendance (linked to tasks), Tasks, Employees</div>
+            <div style={{display:"flex",gap:8,marginBottom:14}}>
+              {["xlsx","csv","pdf"].map(f=><button key={f} onClick={()=>setEfmt(f)} style={{padding:"9px 16px",border:"none",borderRadius:7,cursor:"pointer",fontWeight:700,fontSize:13,background:efmt===f?SC.accent:SC.borderLight,color:efmt===f?SC.bg:SC.muted}}>{f.toUpperCase()}</button>)}
+            </div>
+            <button onClick={exportData} style={{width:"100%",padding:"12px",background:SC.green,border:"none",borderRadius:8,color:SC.bg,fontWeight:700,cursor:"pointer",fontSize:15}}>⬇ Export {efmt.toUpperCase()} — {toDay()}</button>
+          </div>
+          <Lbl>TODAY'S ATTENDANCE (LINKED TO TASKS)</Lbl>
+          <AttTable rows={todayAtt} employees={employees} tasks={tasks}/>
+        </div>}
+
+        {view==="profile"&&<div>
+          <SH title="My Profile" sub="Your account and performance overview"/>
+          <ProfileCard emp={cu} tasks={myTasks} attendance={attendance.filter(a=>a.empId===cu.id)} todayRec={todayRec}/>
+        </div>}
+
+      </div>
+    </div>
+
+    {modals.task&&<Mod title="Assign New Task" onClose={()=>closeM("task")}>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+        <FF label="Project Name *" span={2}><input value={newTask.project} onChange={e=>setNewTask(p=>({...p,project:e.target.value}))} placeholder="e.g. BEAD FTTH Phase 1" style={INP}/></FF>
+        <FF label="Task Name *" span={2}><input value={newTask.task} onChange={e=>setNewTask(p=>({...p,task:e.target.value}))} placeholder="e.g. HLD Design — Zone A" style={INP}/></FF>
+        <FF label="Assign To *"><select value={newTask.assignTo} onChange={e=>setNewTask(p=>({...p,assignTo:e.target.value}))} style={INP}><option value="">— Select —</option>{employees.filter(e=>e.role==="employee").map(e=><option key={e.id} value={e.id}>{e.name} ({e.department})</option>)}</select></FF>
+        <FF label="Priority"><select value={newTask.priority} onChange={e=>setNewTask(p=>({...p,priority:e.target.value}))} style={INP}>{["High","Medium","Low"].map(p=><option key={p}>{p}</option>)}</select></FF>
+        <FF label="Deadline *" span={2}><input type="date" value={newTask.deadline} onChange={e=>setNewTask(p=>({...p,deadline:e.target.value}))} style={INP}/></FF>
+        <FF label="Notes" span={2}><textarea value={newTask.notes} onChange={e=>setNewTask(p=>({...p,notes:e.target.value}))} rows={2} placeholder="Optional…" style={{...INP,resize:"vertical"}}/></FF>
+      </div>
+      <div style={{display:"flex",gap:10,justifyContent:"flex-end",marginTop:18}}>
+        <Btn label="Cancel" onClick={()=>closeM("task")} bg={SC.borderLight} fg={SC.muted}/>
+        <Btn label="Assign Task" onClick={addTask} bg={SC.accent} fg={SC.bg}/>
+      </div>
+    </Mod>}
+
+    {(modals.addEmp||modals.editEmp)&&<Mod title={modals.addEmp?"Add New Employee":"Edit Employee"} onClose={()=>{closeM("addEmp");closeM("editEmp");}} wide>
+      <EmpFields form={empForm} setForm={setEmpForm} isNew={!!modals.addEmp}/>
+      <div style={{display:"flex",gap:10,justifyContent:"flex-end",marginTop:20}}>
+        <Btn label="Cancel" onClick={()=>{closeM("addEmp");closeM("editEmp");}} bg={SC.borderLight} fg={SC.muted}/>
+        <Btn label={modals.addEmp?"Add Employee":"Save Changes"} onClick={modals.addEmp?saveNewEmp:saveEditEmp} bg={SC.green} fg={SC.bg}/>
+      </div>
+    </Mod>}
+
+    {modals.viewEmp&&(()=>{
+      const emp=employees.find(e=>e.id===modals.viewEmp);
+      if(!emp)return null;
+      return <Mod title="Employee Profile" onClose={()=>closeM("viewEmp")} wide>
+        <ProfileCard emp={emp} tasks={tasks.filter(t=>t.assignTo===emp.id)} attendance={attendance.filter(a=>a.empId===emp.id)} todayRec={todayAtt.find(a=>a.empId===emp.id)}/>
+        <div style={{marginTop:16,textAlign:"right"}}><Btn label="Close" onClick={()=>closeM("viewEmp")} bg={SC.borderLight} fg={SC.muted}/></div>
+      </Mod>;
+    })()}
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
